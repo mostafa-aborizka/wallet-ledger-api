@@ -1,0 +1,155 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum WalletType {
+  USER
+  TREASURY
+}
+
+enum Currency {
+  EGP
+}
+
+enum LedgerTransactionType {
+  DEPOSIT
+  TRANSFER
+}
+
+enum LedgerTransactionStatus {
+  POSTED
+}
+
+enum DepositIntentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+enum IdempotencyStatus {
+  IN_PROGRESS
+  COMPLETED
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  fullName     String   @map("full_name")
+  passwordHash String   @map("password_hash")
+  role         UserRole @default(USER)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  wallets         Wallet[]
+  idempotencyKeys IdempotencyKey[]
+
+  @@map("users")
+}
+
+model Wallet {
+  id        String     @id @default(uuid()) @db.Uuid
+  userId    String?    @map("user_id") @db.Uuid
+  code      String?    @unique
+  type      WalletType @default(USER)
+  currency  Currency   @default(EGP)
+  /// Stored in integer minor units (piasters: 100 EGP = 10000).
+  /// PostgreSQL CHECK constraint enforces: type != 'USER' OR balance >= 0.
+  balance   BigInt     @default(0)
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user           User?           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  ledgerEntries  LedgerEntry[]
+  depositIntents DepositIntent[]
+
+  @@unique([userId, currency])
+  @@map("wallets")
+}
+
+model LedgerTransaction {
+  id          String                  @id @default(uuid()) @db.Uuid
+  type        LedgerTransactionType
+  status      LedgerTransactionStatus @default(POSTED)
+  reference   String                  @unique
+  description String?
+  metadata    Json?
+  createdAt   DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  entries LedgerEntry[]
+
+  @@map("ledger_transactions")
+}
+
+model LedgerEntry {
+  id            String   @id @default(uuid()) @db.Uuid
+  transactionId String   @map("transaction_id") @db.Uuid
+  walletId      String   @map("wallet_id") @db.Uuid
+  /// Signed integer minor units: negative = debit, positive = credit.
+  /// Entries within a single LedgerTransaction must always sum to 0.
+  amount        BigInt
+  balanceAfter  BigInt   @map("balance_after")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  transaction LedgerTransaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  wallet      Wallet            @relation(fields: [walletId], references: [id], onDelete: Restrict)
+
+  @@index([walletId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([transactionId])
+  @@map("ledger_entries")
+}
+
+model DepositIntent {
+  id        String              @id @default(uuid()) @db.Uuid
+  walletId  String              @map("wallet_id") @db.Uuid
+  amount    BigInt
+  currency  Currency            @default(EGP)
+  reference String              @unique
+  status    DepositIntentStatus @default(PENDING)
+  expiresAt DateTime            @map("expires_at") @db.Timestamptz(6)
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  wallet Wallet @relation(fields: [walletId], references: [id], onDelete: Restrict)
+
+  @@index([walletId, createdAt(sort: Desc)])
+  @@map("deposit_intents")
+}
+
+model IdempotencyKey {
+  id           String            @id @default(uuid()) @db.Uuid
+  userId       String            @map("user_id") @db.Uuid
+  key          String
+  requestHash  String            @map("request_hash")
+  status       IdempotencyStatus @default(IN_PROGRESS)
+  statusCode   Int?              @map("status_code")
+  responseBody Json?             @map("response_body")
+  expiresAt    DateTime          @map("expires_at") @db.Timestamptz(6)
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+  @@index([expiresAt])
+  @@map("idempotency_keys")
+}
+
+model WebhookEvent {
+  id              String   @id @default(uuid()) @db.Uuid
+  externalEventId String   @unique @map("external_event_id")
+  provider        String
+  eventType       String   @map("event_type")
+  payload         Json
+  processedAt     DateTime @default(now()) @map("processed_at") @db.Timestamptz(6)
+
+  @@map("webhook_events")
+}
