@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { LoggerModule } from 'nestjs-pino';
+import { AuthModule } from './auth/auth.module';
 import { NodeEnv, validateEnv } from './config/env.validation';
 import { HealthModule } from './health/health.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -18,7 +19,12 @@ import { RedisModule } from './redis/redis.module';
         const nodeEnv = configService.get<NodeEnv>('NODE_ENV', NodeEnv.Development);
         return {
           pinoHttp: {
-            level: nodeEnv === NodeEnv.Test ? 'silent' : nodeEnv === NodeEnv.Production ? 'info' : 'debug',
+            level:
+              nodeEnv === NodeEnv.Test
+                ? 'silent'
+                : nodeEnv === NodeEnv.Production
+                  ? 'info'
+                  : 'debug',
             redact: {
               paths: ['req.headers.authorization', 'req.headers.cookie'],
               censor: '[REDACTED]',
@@ -40,6 +46,7 @@ import { RedisModule } from './redis/redis.module';
     PrismaModule,
     RedisModule,
     HealthModule,
+    AuthModule,
   ],
 })
 export class AppModule {}
