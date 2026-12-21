@@ -6,6 +6,7 @@ import { NodeEnv, validateEnv } from './config/env.validation';
 import { HealthModule } from './health/health.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RedisModule } from './redis/redis.module';
+import { TransfersModule } from './transfers/transfers.module';
 import { WalletsModule } from './wallets/wallets.module';
 
 @Module({
@@ -49,6 +50,7 @@ import { WalletsModule } from './wallets/wallets.module';
     HealthModule,
     AuthModule,
     WalletsModule,
+    TransfersModule,
   ],
 })
 export class AppModule {}
