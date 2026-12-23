@@ -20,6 +20,7 @@ import {
   validateIdempotencyKey,
 } from '../common/utils/idempotency.util';
 import { formatMinorUnits, minorUnitsToString } from '../common/utils/money.util';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateTransferDto } from './dto/create-transfer.dto';
 
@@ -57,7 +58,10 @@ const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class TransfersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notificationsService: NotificationsService,
+  ) {}
 
   async createTransfer(
     senderUserId: string,
@@ -79,7 +83,12 @@ export class TransfersService {
           currency: Currency.EGP,
         },
       },
-      select: { id: true, currency: true, type: true },
+      select: {
+        id: true,
+        currency: true,
+        type: true,
+        user: { select: { email: true, fullName: true } },
+      },
     });
 
     if (!senderWallet) {
@@ -232,7 +241,22 @@ export class TransfersService {
         { timeout: 10_000 },
       );
 
-      // Post-commit hook point: Milestone 5 enqueues BullMQ receipt notifications here
+      // Post-commit async receipt notification via BullMQ (never enqueued on rollback or replay)
+      if (senderWallet.user && recipientWallet.user) {
+        await this.notificationsService.enqueueTransferReceipt({
+          transactionId: responseBody.transactionId,
+          reference: responseBody.reference,
+          amount: responseBody.amount,
+          formattedAmount: responseBody.formattedAmount,
+          currency: responseBody.currency,
+          senderEmail: senderWallet.user.email,
+          senderName: senderWallet.user.fullName,
+          recipientEmail: recipientWallet.user.email,
+          recipientName: recipientWallet.user.fullName,
+          note: responseBody.note,
+          createdAt: responseBody.createdAt,
+        });
+      }
 
       return {
         statusCode: HttpStatus.CREATED,
@@ -255,13 +279,24 @@ export class TransfersService {
   }
 
   private async resolveRecipientWallet(dto: CreateTransferDto) {
-    let byId: { id: string; type: WalletType; currency: Currency } | null = null;
-    let byEmail: { id: string; type: WalletType; currency: Currency } | null = null;
+    type ResolvedWallet = {
+      id: string;
+      type: WalletType;
+      currency: Currency;
+      user: { email: string; fullName: string } | null;
+    };
+    let byId: ResolvedWallet | null = null;
+    let byEmail: ResolvedWallet | null = null;
 
     if (dto.recipientWalletId) {
       byId = await this.prisma.wallet.findUnique({
         where: { id: dto.recipientWalletId },
-        select: { id: true, type: true, currency: true },
+        select: {
+          id: true,
+          type: true,
+          currency: true,
+          user: { select: { email: true, fullName: true } },
+        },
       });
       if (!byId) {
         throw new NotFoundException('Recipient wallet not found');
@@ -275,7 +310,12 @@ export class TransfersService {
         include: {
           wallets: {
             where: { currency: Currency.EGP },
-            select: { id: true, type: true, currency: true },
+            select: {
+              id: true,
+              type: true,
+              currency: true,
+              user: { select: { email: true, fullName: true } },
+            },
             take: 1,
           },
         },

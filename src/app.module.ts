@@ -4,10 +4,12 @@ import { LoggerModule } from 'nestjs-pino';
 import { AuthModule } from './auth/auth.module';
 import { NodeEnv, validateEnv } from './config/env.validation';
 import { HealthModule } from './health/health.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RedisModule } from './redis/redis.module';
 import { TransfersModule } from './transfers/transfers.module';
 import { WalletsModule } from './wallets/wallets.module';
+import { WebhooksModule } from './webhooks/webhooks.module';
 
 @Module({
   imports: [
@@ -47,10 +49,12 @@ import { WalletsModule } from './wallets/wallets.module';
     }),
     PrismaModule,
     RedisModule,
+    NotificationsModule,
     HealthModule,
     AuthModule,
     WalletsModule,
     TransfersModule,
+    WebhooksModule,
   ],
 })
 export class AppModule {}
