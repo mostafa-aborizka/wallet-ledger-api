@@ -1,6 +1,7 @@
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
@@ -8,14 +9,18 @@ import { AppModule } from './app.module';
 import { GlobalExceptionFilter } from './common/filters/http-exception.filter';
 
 async function bootstrap(): Promise<void> {
-  // rawBody: true preserves req.rawBody Buffer for HMAC-SHA256 webhook verification (Milestone 5)
-  const app = await NestFactory.create(AppModule, {
+  // rawBody: true preserves req.rawBody Buffer for HMAC-SHA256 webhook verification
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     rawBody: true,
     bufferLogs: true,
   });
 
+  // Trust reverse proxy (Render / Nginx) so req.ip reflects the real client IP for rate limiting
+  app.set('trust proxy', 1);
+
   app.useLogger(app.get(Logger));
   app.use(helmet());
+  app.enableCors();
   app.setGlobalPrefix('api/v1');
 
   app.useGlobalPipes(
@@ -44,7 +49,7 @@ async function bootstrap(): Promise<void> {
   const configService = app.get(ConfigService);
   const port = configService.get<number>('PORT', 3000);
 
-  await app.listen(port);
+  await app.listen(port, '0.0.0.0');
 }
 
 void bootstrap();

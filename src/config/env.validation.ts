@@ -17,6 +17,11 @@ export enum NodeEnv {
   Production = 'production',
 }
 
+export enum MailTransport {
+  Smtp = 'smtp',
+  Log = 'log',
+}
+
 export class EnvironmentVariables {
   @IsEnum(NodeEnv)
   @IsOptional()
@@ -54,6 +59,10 @@ export class EnvironmentVariables {
   @MinLength(32)
   WEBHOOK_SIGNING_SECRET!: string;
 
+  @IsEnum(MailTransport)
+  @IsOptional()
+  MAIL_TRANSPORT: MailTransport = MailTransport.Smtp;
+
   @IsString()
   @IsOptional()
   SMTP_HOST: string = 'localhost';
@@ -63,6 +72,14 @@ export class EnvironmentVariables {
   @Max(65535)
   @IsOptional()
   SMTP_PORT: number = 1025;
+
+  @IsString()
+  @IsOptional()
+  SMTP_USER?: string;
+
+  @IsString()
+  @IsOptional()
+  SMTP_PASS?: string;
 
   @IsString()
   @IsOptional()

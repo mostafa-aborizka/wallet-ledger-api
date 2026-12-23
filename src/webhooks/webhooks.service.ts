@@ -2,7 +2,9 @@ import {
   BadRequestException,
   Injectable,
   InternalServerErrorException,
+  Logger,
   NotFoundException,
+  OnModuleInit,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -12,6 +14,7 @@ import {
   LedgerTransactionStatus,
   LedgerTransactionType,
   Prisma,
+  WalletType,
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { formatMinorUnits, minorUnitsToString } from '../common/utils/money.util';
@@ -61,7 +64,8 @@ interface LockedWalletRow {
 }
 
 @Injectable()
-export class WebhooksService {
+export class WebhooksService implements OnModuleInit {
+  private readonly logger = new Logger(WebhooksService.name);
   private readonly signingSecret: string;
 
   constructor(
@@ -70,6 +74,20 @@ export class WebhooksService {
     private readonly notificationsService: NotificationsService,
   ) {
     this.signingSecret = this.configService.getOrThrow<string>('WEBHOOK_SIGNING_SECRET');
+  }
+
+  async onModuleInit(): Promise<void> {
+    await this.prisma.wallet.upsert({
+      where: { code: TREASURY_EGP_CODE },
+      update: {},
+      create: {
+        code: TREASURY_EGP_CODE,
+        type: WalletType.TREASURY,
+        currency: Currency.EGP,
+        balance: 0n,
+      },
+    });
+    this.logger.log(`Ensured system wallet exists: ${TREASURY_EGP_CODE}`);
   }
 
   async createDepositIntent(
